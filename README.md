@@ -2,7 +2,7 @@
 
 Выполнил: Суге-Маадыр Темир Чаяанович, группа 9-ПРГ401
 
-Учебная практика по профессиональному модулю ПМ.11 «Разработка, администрирование и защита баз данных».
+Учебная и производственная практика по профессиональному модулю ПМ.11 «Разработка, администрирование и защита баз данных».
 
 Сервис автоматически проверяет доступность программных систем по их HTTP-адресам, сохраняет результаты каждой проверки в базу данных PostgreSQL и отдаёт статистику в формате JSON: периоды недоступности за заданный интервал времени и процент доступности.
 
@@ -338,6 +338,80 @@ mvnw.cmd test
 2. Установить приложение: `docker compose up -d --build`. PostgreSQL поднимается первым и проходит проверку готовности, приложение создаёт таблицы миграцией Flyway и первичного администратора, если его ещё нет.
 3. Проверить работу в рабочей среде: `GET /actuator/health` должен вернуть `{"status":"UP"}`; добавить свой сервис через API, выполнить `check-now` и запрос доступности за текущий день. Для наблюдаемости снаружи сервис сам отдаёт health в том же формате, который читает у других.
 4. Сопровождение: журнал проверок пишется автоматически по cron; история хранится в PostgreSQL в томе `pgdata`. Для обновления достаточно пересобрать образ и перезапустить контейнер: схема при необходимости будет до-мигрирована Flyway, данные пользователей и проверок сохранятся.
+
+## Производственная практика
+
+Производственная практика развивает тот же проект до промышленного уровня. Добавлены:
+
+- миграция Flyway `V2__production_practice.sql`: поля `last_status`, `last_checked_at` в `monitored_services`, поля `check_source`, `error_reason` в `availability_checks`, таблицы `audit_log` и `backup_log`;
+- представления `v_service_status`, `v_availability_24h`, `v_downtime_periods`, `v_checks_security_invoker`;
+- хранимая функция `calc_availability_percent(service_id, from, to)`, процедура `refresh_service_status(service_id)`;
+- триггеры `trg_services_audit`, `trg_users_audit` (аудит без сохранения хэша пароля), `trg_checks_service_status` (денормализация статуса), `trg_users_protect_last_admin` (запрет удаления последнего администратора);
+- методы API `/api/db-reports/availability`, `/api/db-reports/service-status`, `/api/db-reports/downtime-periods`, `/api/db-reports/checks-invoker`;
+- роли СУБД `monitoring_admin`, `monitoring_app`, `monitoring_viewer` и скрипт `sql/roles.sql`;
+- скрипты резервного копирования `scripts/backup.ps1` и `scripts/backup.sh` с журналом `backup_log`;
+- интерфейс администратора MS Access: `access/ServiceMonitoring.accdb` (формы `frmMain`, `frmServices`, `frmStatus`, `frmChecks`, `frmBackupLog`; отчёты `rptServiceStatus`, `rptDowntime`, `rptAvailability24h`);
+- документация: `docs/schema.dbml`, схемы и скриншоты в `docs/figures` и `docs/access`, текстовые логи проверок в `docs/logs`.
+
+### Роли СУБД и запуск под минимальными правами
+
+После применения миграций выполните от имени администратора PostgreSQL:
+
+```bash
+psql -U postgres -d service_monitoring -f sql/roles.sql
+```
+
+Скрипт создаёт роли `monitoring_admin` (пароль `Admin_12345`), `monitoring_app` (`App_12345`), `monitoring_viewer` (`Viewer_12345`) и выдаёт права по матрице. Пароли приведены для учебного запуска, в рабочей среде их нужно заменить.
+
+Запуск приложения под ролью `monitoring_app` (миграции уже применены администратором, поэтому Flyway отключён):
+
+```bash
+DB_USERNAME=monitoring_app DB_PASSWORD=App_12345 FLYWAY_ENABLED=false ./mvnw spring-boot:run
+```
+
+### MS Access через ODBC
+
+1. Установите 64-битный драйвер psqlODBC 17 (файл `psqlodbc_x64.msi`).
+2. Создайте 64-битный пользовательский DSN `ServiceMonitoringPG`: драйвер `PostgreSQL Unicode(x64)`, сервер `localhost`, порт `5432` (в тестовом кластере использовался `5433`), база `service_monitoring`, пользователь `monitoring_app`, пароль `App_12345`, SSL mode `require`.
+3. Откройте `access/ServiceMonitoring.accdb`. Формы и отчёты работают со связанными таблицами и представлениями PostgreSQL по DSN; при переносе на другой компьютер обновите DSN или переподключите связанные таблицы.
+
+### Резервное копирование и восстановление
+
+PowerShell (Windows):
+
+```powershell
+.\scripts\backup.ps1 -Port 5432 -Database service_monitoring -UserName postgres -Password <пароль> -BackupDir .\backups
+```
+
+Linux:
+
+```bash
+PGHOST=localhost PGPORT=5432 PGDATABASE=service_monitoring PGUSER=postgres PGPASSWORD=<пароль> ./scripts/backup.sh
+```
+
+Скрипт создаёт дамп `pg_dump -Fc`, записывает строку в `backup_log` (статус, размер, длительность) и возвращает ненулевой код при ошибке. Пример регистрации задания в Windows Task Scheduler:
+
+```powershell
+schtasks /Create /TN "ServiceMonitoring_Backup" /TR "powershell -ExecutionPolicy Bypass -File C:\service-monitoring\scripts\backup.ps1 -Port 5432 -Database service_monitoring -UserName postgres -Password <пароль> -BackupDir C:\backups" /SC DAILY /ST 20:00 /F
+```
+
+Строка cron для Linux:
+
+```cron
+0 20 * * * PGHOST=localhost PGPORT=5432 PGDATABASE=service_monitoring PGUSER=postgres PGPASSWORD=<пароль> /opt/service-monitoring/scripts/backup.sh >> /var/log/service-monitoring-backup.log 2>&1
+```
+
+Проверка восстановления в отдельную базу:
+
+```bash
+createdb -U postgres service_monitoring_restore
+pg_restore -U postgres -d service_monitoring_restore --exit-on-error backups/service_monitoring_YYYYMMDD_HHMMSS.dump
+psql -U postgres -d service_monitoring_restore -c "SELECT * FROM v_service_status;"
+```
+
+### SSL/TLS и pg_hba.conf
+
+В `postgresql.conf`: `listen_addresses = 'localhost'`, `ssl = on`, `ssl_cert_file = 'server.crt'`, `ssl_key_file = 'server.key'`. В `pg_hba.conf` для localhost используются только строки `hostssl ... scram-sha-256`, поэтому подключения без SSL отклоняются. Проверка: `psql "host=localhost port=5432 user=postgres dbname=service_monitoring sslmode=require" -c "SELECT ssl, version FROM pg_stat_ssl WHERE pid=pg_backend_pid();"`.
 
 ## Возможные проблемы
 

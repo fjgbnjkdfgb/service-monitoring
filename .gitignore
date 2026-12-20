@@ -1,5 +1,6 @@
 target/
 data/
+backups/
 *.mv.db
 *.trace.db
 .env

@@ -1,0 +1,51 @@
+# Оптимизация: EXPLAIN ANALYZE и использование индексов
+
+postgres=# ANALYZE availability_checks;
+ANALYZE
+
+postgres=# EXPLAIN (ANALYZE, BUFFERS) SELECT service_id, status, checked_at FROM availability_checks WHERE service_id = 1 AND checked_at BETWEEN '2026-12-20 16:00:00' AND '2026-12-20 17:00:00' ORDER...
+QUERY PLAN                                                                                    
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=3.69..3.69 rows=2 width=19) (actual time=0.038..0.038 rows=2 loops=1)
+   Sort Key: checked_at
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=5
+   ->  Seq Scan on availability_checks  (cost=0.00..3.68 rows=2 width=19) (actual time=0.014..0.018 rows=2 loops=1)
+         Filter: ((checked_at >= '2026-12-20 16:00:00'::timestamp without time zone) AND (checked_at <= '2026-12-20 17:00:00'::timestamp without time zone) AND (service_id = 1))
+         Rows Removed by Filter: 94
+         Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=159
+ Planning Time: 2.320 ms
+ Execution Time: 0.106 ms
+(12 rows)
+
+postgres=# SET enable_seqscan = OFF; EXPLAIN (ANALYZE, BUFFERS) SELECT service_id, status, checked_at FROM availability_checks WHERE service_id = 1 AND checked_at BETWEEN '2026-12-20 16:00:00' AND '...
+SET
+                                                                                         QUERY PLAN                                                                                         
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=6.21..6.22 rows=2 width=19) (actual time=0.062..0.062 rows=2 loops=1)
+   Sort Key: checked_at
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=8
+   ->  Bitmap Heap Scan on availability_checks  (cost=4.17..6.20 rows=2 width=19) (actual time=0.034..0.035 rows=2 loops=1)
+         Recheck Cond: ((service_id = 1) AND (checked_at >= '2026-12-20 16:00:00'::timestamp without time zone) AND (checked_at <= '2026-12-20 17:00:00'::timestamp without time zone))
+         Heap Blocks: exact=1
+         Buffers: shared hit=5
+         ->  Bitmap Index Scan on idx_checks_service_time  (cost=0.00..4.17 rows=2 width=0) (actual time=0.018..0.018 rows=2 loops=1)
+               Index Cond: ((service_id = 1) AND (checked_at >= '2026-12-20 16:00:00'::timestamp without time zone) AND (checked_at <= '2026-12-20 17:00:00'::timestamp without time zone))
+               Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=159
+ Planning Time: 2.558 ms
+ Execution Time: 0.181 ms
+(15 rows)
+
+postgres=# SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'availability_checks' ORDER BY indexname;
+indexname         |                                                indexdef                                                 
+--------------------------+---------------------------------------------------------------------------------------------------------
+ availability_checks_pkey | CREATE UNIQUE INDEX availability_checks_pkey ON public.availability_checks USING btree (id)
+ idx_checks_checked_at    | CREATE INDEX idx_checks_checked_at ON public.availability_checks USING btree (checked_at)
+ idx_checks_error_type    | CREATE INDEX idx_checks_error_type ON public.availability_checks USING btree (error_type)
+ idx_checks_service_time  | CREATE INDEX idx_checks_service_time ON public.availability_checks USING btree (service_id, checked_at)
+(4 rows)

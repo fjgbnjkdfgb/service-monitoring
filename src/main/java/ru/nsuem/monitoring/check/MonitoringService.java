@@ -31,7 +31,7 @@ public class MonitoringService {
     }
 
     @Transactional
-    public AvailabilityCheck checkNow(MonitoredService service) {
+    public AvailabilityCheck checkNow(MonitoredService service, CheckSource source) {
         HealthResult result = healthChecker.check(service.getUrl());
         AvailabilityCheck check = new AvailabilityCheck(
                 service,
@@ -40,7 +40,9 @@ public class MonitoringService {
                 result.httpStatus(),
                 result.responseTimeMs(),
                 result.errorType(),
-                result.errorMessage()
+                result.errorMessage(),
+                source,
+                result.errorType() == null ? null : result.errorType().title()
         );
         return checkRepository.save(check);
     }
@@ -48,7 +50,7 @@ public class MonitoringService {
     @Transactional
     public int checkAllEnabled() {
         List<MonitoredService> services = serviceRepository.findByEnabledTrue();
-        services.forEach(this::checkNow);
+        services.forEach(service -> checkNow(service, CheckSource.CRON));
         return services.size();
     }
 

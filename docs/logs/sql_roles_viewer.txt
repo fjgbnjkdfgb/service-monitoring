@@ -1,0 +1,24 @@
+# Проверка прав роли monitoring_viewer
+
+monitoring_viewer=# SELECT service_name, last_status, availability_percent FROM v_service_status ORDER BY service_id;
+service_name   | last_status | availability_percent 
+-----------------+-------------+----------------------
+ demo-app        | UP          |                75.00
+ monitoring-self | UP          |               100.00
+ legacy-app      | DOWN        |                 0.00
+(3 rows)
+
+monitoring_viewer=# SELECT calc_availability_percent(1, '2026-12-20 00:00:00', '2026-12-21 00:00:00') AS availability_percent;
+availability_percent 
+----------------------
+                69.23
+(1 row)
+
+monitoring_viewer=# SELECT * FROM users;
+ОШИБКА:  нет доступа к таблице users
+
+monitoring_viewer=# SELECT * FROM availability_checks LIMIT 1;
+ОШИБКА:  нет доступа к таблице availability_checks
+
+monitoring_viewer=# SELECT * FROM v_checks_security_invoker LIMIT 1;
+ОШИБКА:  нет доступа к представлению v_checks_security_invoker

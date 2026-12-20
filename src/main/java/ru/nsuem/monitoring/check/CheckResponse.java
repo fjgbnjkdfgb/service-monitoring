@@ -10,7 +10,9 @@ public record CheckResponse(
         Integer httpStatus,
         long responseTimeMs,
         String errorType,
-        String errorMessage
+        String errorMessage,
+        String checkSource,
+        String errorReason
 ) {
 
     public static CheckResponse from(AvailabilityCheck check) {
@@ -22,7 +24,9 @@ public record CheckResponse(
                 check.getHttpStatus(),
                 check.getResponseTimeMs(),
                 check.getErrorType() == null ? null : check.getErrorType().name(),
-                check.getErrorMessage()
+                check.getErrorMessage(),
+                check.getCheckSource().name(),
+                check.getErrorReason()
         );
     }
 }

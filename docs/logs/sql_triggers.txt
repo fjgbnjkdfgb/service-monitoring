@@ -1,0 +1,28 @@
+# Триггеры: аудит, денормализация и защита последнего администратора
+
+postgres=# UPDATE monitored_services SET description = 'Сам сервис мониторинга (обновлено для аудита)' WHERE id = 2;
+UPDATE 1
+
+postgres=# SELECT id, table_name, operation, record_id, old_data->>'description' AS old_description, new_data->>'description' AS new_description, changed_by FROM audit_log WHERE table_name = 'monito...
+id  |     table_name     | operation | record_id |       old_description       |       new_description       | changed_by 
+-----+--------------------+-----------+-----------+-----------------------------+-----------------------------+------------
+ 445 | monitored_services | DELETE    |         7 | Обновлено через MERGE       |                             | postgres
+ 444 | monitored_services | UPDATE    |         7 | Обновлено оператором UPDATE | Обновлено через MERGE       | postgres
+ 443 | monitored_services | UPDATE    |         7 | DML пример                  | Обновлено оператором UPDATE | postgres
+(3 rows)
+
+postgres=# SELECT id, username, role FROM users;
+id | username | role  
+----+----------+-------
+  1 | admin    | ADMIN
+(1 row)
+
+postgres=# DELETE FROM users WHERE id = 1;
+ОШИБКА:  Нельзя удалить последнего администратора
+CONTEXT:  функция PL/pgSQL protect_last_admin(), строка 8, оператор RAISE
+
+postgres=# SELECT count(*) AS mismatched_services FROM monitored_services s WHERE s.last_status IS DISTINCT FROM (SELECT c.status FROM availability_checks c WHERE c.service_id = s.id ORDER BY c.chec...
+mismatched_services 
+---------------------
+                   0
+(1 row)

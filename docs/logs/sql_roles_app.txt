@@ -1,0 +1,31 @@
+# Проверка прав роли monitoring_app
+
+monitoring_app=# SELECT count(*) AS services FROM monitored_services;
+services 
+----------
+        3
+(1 row)
+
+monitoring_app=# SELECT count(*) AS checks FROM availability_checks;
+checks 
+--------
+     96
+(1 row)
+
+monitoring_app=# SELECT count(*) AS audit_rows FROM audit_log;
+audit_rows 
+------------
+        441
+(1 row)
+
+monitoring_app=# CREATE TABLE should_fail (id INT);
+ОШИБКА:  нет доступа к схеме public
+LINE 1: CREATE TABLE should_fail (id INT);
+                     ^
+
+monitoring_app=# SELECT * FROM v_checks_security_invoker LIMIT 2;
+id | service_id |     checked_at      | status | http_status | response_time_ms | error_type | error_message | check_source | error_reason 
+----+------------+---------------------+--------+-------------+------------------+------------+---------------+--------------+--------------
+  1 |          1 | 2026-12-19 17:28:55 | UP     |         200 |               30 |            |               | CRON         | 
+  2 |          1 | 2026-12-19 18:08:55 | UP     |         200 |               35 |            |               | CRON         | 
+(2 rows)

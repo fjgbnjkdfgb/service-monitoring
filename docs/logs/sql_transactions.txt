@@ -1,0 +1,33 @@
+# Транзакции и уровни изоляции
+
+postgres=# SHOW transaction_isolation;
+transaction_isolation 
+-----------------------
+ read committed
+(1 row)
+
+postgres=# BEGIN; INSERT INTO monitored_services (name, url, description) VALUES ('rb-test', 'http://localhost:9999/health', 'Откат транзакции'); UPDATE monitored_services SET enabled = FALSE WHERE ...
+BEGIN
+INSERT 0 1
+UPDATE 1
+  name   | enabled 
+---------+---------
+ rb-test | f
+(1 row)
+
+ROLLBACK
+
+postgres=# SELECT count(*) AS rb_test_rows FROM monitored_services WHERE name = 'rb-test';
+rb_test_rows 
+--------------
+            0
+(1 row)
+
+postgres=# BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) AS checks_snapshot FROM availability_checks; COMMIT;
+BEGIN
+ checks_snapshot 
+-----------------
+              96
+(1 row)
+
+COMMIT

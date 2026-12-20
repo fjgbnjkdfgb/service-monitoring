@@ -1,0 +1,31 @@
+# Представления и хранимая функция расчёта доступности
+
+postgres=# SELECT service_id, service_name, last_status, total_checks, up_checks, down_checks, availability_percent FROM v_service_status ORDER BY service_id;
+service_id |  service_name   | last_status | total_checks | up_checks | down_checks | availability_percent 
+------------+-----------------+-------------+--------------+-----------+-------------+----------------------
+          1 | demo-app        | UP          |           36 |        27 |           9 |                75.00
+          2 | monitoring-self | UP          |           36 |        36 |           0 |               100.00
+          3 | legacy-app      | DOWN        |           24 |         0 |          24 |                 0.00
+(3 rows)
+
+postgres=# SELECT service_id, service_name, start_at, end_at, duration_seconds, checks, error_types FROM v_downtime_periods ORDER BY service_id, start_at;
+service_id | service_name |      start_at       |       end_at        | duration_seconds | checks |                          error_types                          
+------------+--------------+---------------------+---------------------+------------------+--------+---------------------------------------------------------------
+          1 | demo-app     | 2026-12-19 23:28:55 | 2026-12-20 01:28:55 |             7200 |      3 | HTTP_ERROR, STATUS_DOWN, TIMEOUT
+          1 | demo-app     | 2026-12-20 07:28:55 | 2026-12-20 08:48:55 |             4800 |      2 | CONNECTION_REFUSED, TIMEOUT
+          1 | demo-app     | 2026-12-20 13:28:55 | 2026-12-20 16:08:55 |             9600 |      4 | CONNECTION_REFUSED, HTTP_ERROR, INVALID_RESPONSE, STATUS_DOWN
+          3 | legacy-app   | 2026-12-19 17:48:55 | 2026-12-20 16:48:55 |            82800 |     24 | CONNECTION_REFUSED
+(4 rows)
+
+postgres=# SELECT calc_availability_percent(1, '2026-12-20 00:00:00', '2026-12-21 00:00:00') AS availability_percent;
+availability_percent 
+----------------------
+                69.23
+(1 row)
+
+postgres=# SELECT calc_availability_percent(1, '2026-12-21 00:00:00', '2026-12-20 00:00:00') AS availability_percent;
+ОШИБКА:  Начало периода позже конца
+CONTEXT:  функция PL/pgSQL calc_availability_percent(bigint,timestamp without time zone,timestamp without time zone), строка 10, оператор RAISE
+
+postgres=# CALL refresh_service_status(1);
+CALL

@@ -1,0 +1,38 @@
+# DML-операции на сервере: INSERT, UPDATE, MERGE, DELETE
+
+postgres=# INSERT INTO monitored_services (name, url, description) VALUES ('dml-demo', 'http://localhost:9999/health', 'DML пример') RETURNING id, name, enabled;
+id |   name   | enabled 
+----+----------+---------
+  7 | dml-demo | t
+(1 row)
+
+INSERT 0 1
+
+postgres=# UPDATE monitored_services SET enabled = FALSE, description = 'Обновлено оператором UPDATE' WHERE name = 'dml-demo' RETURNING id, name, enabled, description;
+id |   name   | enabled |         description         
+----+----------+---------+-----------------------------
+  7 | dml-demo | f       | Обновлено оператором UPDATE
+(1 row)
+
+UPDATE 1
+
+postgres=# MERGE INTO monitored_services AS s USING (VALUES ('dml-demo', 'http://localhost:9999/actuator/health', 'Обновлено через MERGE')) AS v(name, url, description) ON s.name = v.name WHEN MATCH...
+MERGE 1
+
+postgres=# SELECT id, name, url, description, enabled FROM monitored_services WHERE name = 'dml-demo';
+id |   name   |                  url                  |      description      | enabled 
+----+----------+---------------------------------------+-----------------------+---------
+  7 | dml-demo | http://localhost:9999/actuator/health | Обновлено через MERGE | t
+(1 row)
+
+postgres=# UPDATE availability_checks c SET error_reason = t.title FROM (VALUES ('TIMEOUT', 'Тайм-аут ответа'), ('CONNECTION_REFUSED', 'Соединение отклонено'), ('STATUS_DOWN', 'Сервис вернул статус ...
+UPDATE 0
+
+postgres=# DELETE FROM monitored_services s WHERE s.name = 'dml-demo' AND NOT EXISTS (SELECT 1 FROM availability_checks c WHERE c.service_id = s.id);
+DELETE 1
+
+postgres=# SELECT count(*) AS dml_demo_left FROM monitored_services WHERE name = 'dml-demo';
+dml_demo_left 
+---------------
+             0
+(1 row)

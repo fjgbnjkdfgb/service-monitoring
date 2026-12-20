@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nsuem.monitoring.check.AvailabilityReport;
 import ru.nsuem.monitoring.check.CheckResponse;
+import ru.nsuem.monitoring.check.CheckSource;
 import ru.nsuem.monitoring.check.DowntimePeriod;
 import ru.nsuem.monitoring.check.MonitoringService;
 import ru.nsuem.monitoring.common.PeriodRange;
@@ -70,7 +71,7 @@ public class MonitoredServiceController {
     @PostMapping("/{id}/check-now")
     @PreAuthorize("hasRole('ADMIN')")
     public CheckResponse checkNow(@PathVariable Long id) {
-        return CheckResponse.from(monitoringService.checkNow(serviceService.getOrThrow(id)));
+        return CheckResponse.from(monitoringService.checkNow(serviceService.getOrThrow(id), CheckSource.MANUAL));
     }
 
     @GetMapping("/{id}/availability")

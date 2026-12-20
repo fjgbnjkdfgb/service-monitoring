@@ -1,0 +1,50 @@
+# Резервное копирование и восстановление PostgreSQL
+
+PS> .\scripts\backup.ps1 -Port 5433 -Database service_monitoring
+BACKUP SUCCESS id=3 file=C:\Users\spect\AppData\Local\Temp\opencode\backups\service_monitoring_20261220_182641.dump size=44773 bytes duration=403 ms
+
+$ pg_restore -h localhost -p 5433 -U postgres -d service_monitoring_restore --exit-on-error service_monitoring_20261220_182641.dump
+(успешно, без ошибок)
+
+postgres=# SELECT id, started_at, finished_at, backup_type, status, file_size_bytes, duration_ms FROM backup_log ORDER BY id;
+id |         started_at         |        finished_at         | backup_type | status  | file_size_bytes | duration_ms 
+----+----------------------------+----------------------------+-------------+---------+-----------------+-------------
+  1 | 2026-12-20 16:31:42.407979 | 2026-12-20 16:31:42.78274  | FULL        | SUCCESS |           39656 |         247
+  2 | 2026-12-20 16:31:46.065159 | 2026-12-20 16:31:46.480361 | FULL        | SUCCESS |           39734 |         295
+  3 | 2026-12-20 18:26:41.866804 | 2026-12-20 18:26:42.506085 | FULL        | SUCCESS |           44773 |         403
+(3 rows)
+
+postgres@restore=# SELECT count(*) AS users FROM users; SELECT count(*) AS services FROM monitored_services; SELECT count(*) AS checks FROM availability_checks;
+users 
+-------
+     1
+(1 row)
+
+ services 
+----------
+        3
+(1 row)
+
+ checks 
+--------
+     96
+(1 row)
+
+postgres@restore=# SELECT service_name, availability_percent FROM v_service_status ORDER BY service_id;
+service_name   | availability_percent 
+-----------------+----------------------
+ demo-app        |                75.00
+ monitoring-self |               100.00
+ legacy-app      |                 0.00
+(3 rows)
+
+postgres@restore=# SELECT count(*) AS triggers FROM pg_trigger WHERE NOT tgisinternal; SELECT calc_availability_percent(1, '2026-12-19 00:00:00', '2026-12-21 00:00:00') AS restored_percent;
+triggers 
+----------
+        4
+(1 row)
+
+ restored_percent 
+------------------
+            75.00
+(1 row)

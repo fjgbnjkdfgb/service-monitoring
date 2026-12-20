@@ -1,0 +1,24 @@
+# Сетевая безопасность: SSL/TLS и pg_hba.conf
+
+$ psql "host=localhost port=5433 user=postgres dbname=service_monitoring sslmode=require" -c "SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid=pg_backend_pid();"
+ssl | version |         cipher         
+-----+---------+------------------------
+ t   | TLSv1.3 | TLS_AES_256_GCM_SHA384
+(1 row)
+
+$ psql "host=localhost port=5433 user=postgres dbname=service_monitoring sslmode=disable" -c "SELECT 1;"
+psql: error: connection to server at "localhost" (::1), port 5433 failed: Permission denied (0x0000271D/10013)
+
+$ type pg_hba.conf | findstr /v "^#"
+local   all             all                                     trust
+hostssl all             all             127.0.0.1/32            scram-sha-256
+hostssl all             all             ::1/128                 scram-sha-256
+local   replication     all                                     trust
+host    replication     all             127.0.0.1/32            scram-sha-256
+host    replication     all             ::1/128                 scram-sha-256
+
+$ type postgresql.conf | findstr /b "ssl listen_addresses"
+listen_addresses = 'localhost'
+ssl = on
+ssl_cert_file = 'server.crt'
+ssl_key_file = 'server.key'

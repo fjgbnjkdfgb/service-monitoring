@@ -48,11 +48,19 @@ public class AvailabilityCheck {
     @Column(name = "error_message", length = 1000)
     private String errorMessage;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "check_source", nullable = false, length = 10)
+    private CheckSource checkSource = CheckSource.CRON;
+
+    @Column(name = "error_reason", length = 255)
+    private String errorReason;
+
     protected AvailabilityCheck() {
     }
 
     public AvailabilityCheck(MonitoredService service, LocalDateTime checkedAt, CheckStatus status,
-                             Integer httpStatus, long responseTimeMs, ErrorType errorType, String errorMessage) {
+                             Integer httpStatus, long responseTimeMs, ErrorType errorType, String errorMessage,
+                             CheckSource checkSource, String errorReason) {
         this.service = service;
         this.checkedAt = checkedAt;
         this.status = status;
@@ -60,6 +68,14 @@ public class AvailabilityCheck {
         this.responseTimeMs = responseTimeMs;
         this.errorType = errorType;
         this.errorMessage = errorMessage;
+        this.checkSource = checkSource == null ? CheckSource.CRON : checkSource;
+        this.errorReason = errorReason;
+    }
+
+    public AvailabilityCheck(MonitoredService service, LocalDateTime checkedAt, CheckStatus status,
+                             Integer httpStatus, long responseTimeMs, ErrorType errorType, String errorMessage) {
+        this(service, checkedAt, status, httpStatus, responseTimeMs, errorType, errorMessage,
+                CheckSource.CRON, errorType == null ? null : errorType.title());
     }
 
     public Long getId() {
@@ -92,5 +108,13 @@ public class AvailabilityCheck {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public CheckSource getCheckSource() {
+        return checkSource;
+    }
+
+    public String getErrorReason() {
+        return errorReason;
     }
 }
